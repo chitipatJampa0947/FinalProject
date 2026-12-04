@@ -1,11 +1,14 @@
 export const MODEL_ID = 'thai-en-w8a32-4baa5cb331f6-v1';
 export type FeedbackPayload = { reported_text: string; ai_probability: number; user_expected_label: 'Human' | 'AI-Generated';
-  status: 'pending'; model_id: string; category: string; probabilities: Record<string, number> };
+  status: 'pending'; model_id: string; category: string; probabilities: Record<string, number>;
+  inference_method?: 'sliding-window-v1' };
 export function validateFeedback(value: unknown): FeedbackPayload {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid payload');
   const p = value as Record<string, unknown>;
   const fields = ['reported_text','ai_probability','user_expected_label','status','model_id','category','probabilities'];
-  if (Object.keys(p).length !== fields.length || fields.some(k => !(k in p))) throw new Error('Invalid fields');
+  const hasMethod = Object.hasOwn(p, 'inference_method');
+  if (Object.keys(p).length !== fields.length + Number(hasMethod) || fields.some(k => !Object.hasOwn(p, k)) ||
+    (hasMethod && p.inference_method !== 'sliding-window-v1')) throw new Error('Invalid fields');
   if (typeof p.reported_text !== 'string' || [...p.reported_text].length < 200 || [...p.reported_text].length > 10000 ||
     !p.reported_text.trim() || new TextEncoder().encode(p.reported_text).length > 40000 || p.reported_text.includes('\0') ||
     typeof p.ai_probability !== 'number' || !Number.isFinite(p.ai_probability) || p.ai_probability < 0 || p.ai_probability > 100 ||

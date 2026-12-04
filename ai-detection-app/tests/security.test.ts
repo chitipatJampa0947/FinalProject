@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { feedbackHandler, validateFeedback, MODEL_ID } from '../../supabase/functions/submit-feedback/handler.ts';
 import { requireAdministrator } from '../src/security/adminAuthorization.ts';
 import { secureFeedbackPayload, submitFeedback } from '../src/security/feedbackTransport.ts';
-import { classify } from '../src/inference/contract.ts';
+import { classify, combineWindowResults } from '../src/inference/contract.ts';
 import { validateBackendConfig } from '../src/lib/supabaseClient.ts';
 const result = { ...classify([1,2,3,4], MODEL_ID), text: 'ทดสอบข้อความ '.repeat(25) };
 const payload = secureFeedbackPayload(result, 'Human');
@@ -24,6 +24,21 @@ test('feedback evidence preserves exact inference result and forces pending', ()
   assert.equal(payload.model_id,MODEL_ID); assert.equal(payload.ai_probability,result.aiProbability*100);
   assert.deepEqual(payload.probabilities,result.probs); assert.equal(payload.category,result.category);
   assert.deepEqual(validateFeedback(payload),payload);
+});
+test('feedback records the method without transforming sliding-window scores or the model ID', () => {
+  const combined = combineWindowResults([classify([1, 5, 2, 3], MODEL_ID), classify([2, 0, 6, 7], MODEL_ID)]);
+  const reported = secureFeedbackPayload({ ...combined, text: result.text }, 'Human');
+  assert.equal(reported.inference_method, 'sliding-window-v1');
+  assert.equal(reported.model_id, MODEL_ID);
+  assert.equal(reported.category, combined.category);
+  assert.deepEqual(reported.probabilities, combined.probs);
+  assert.equal(reported.ai_probability, (1 - combined.probs.human) * 100);
+  assert.equal('inference_method' in payload, false);
+  assert.deepEqual(validateFeedback(reported), reported);
+  for (const inference_method of [null, 1, 'truncation', 'sliding-window-v2']) {
+    assert.throws(() => validateFeedback({ ...reported, inference_method }), /Invalid fields/);
+  }
+  assert.throws(() => validateFeedback({ ...reported, extra: 0 }), /Invalid fields/);
 });
 test('server rejects forged fields, labels, statuses, models, probabilities and text', () => {
   const bad = [null,[],{...payload,id:'forged'},{...payload,status:'approved'}, {...payload,user_expected_label:'GPT'},

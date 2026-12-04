@@ -15,7 +15,7 @@ class FakeWorker {
   emit(data: unknown) {
     this.onmessage?.call(this as unknown as Worker, new MessageEvent('message', { data }));
   }
-  postMessage(message: { type: string; id: string }) {
+  postMessage(message: { type: string; id: string; fullText?: boolean }) {
     if (message.type === 'init') queueMicrotask(() => {
       if (this.mode === 'hang-init') return;
       this.emit(this.mode === 'fail-init' ? { type: 'error', message: 'bad initialization' } :
@@ -26,8 +26,15 @@ class FakeWorker {
       if (this.mode === 'hang-detect') return;
       setTimeout(() => {
         this.active--;
+        if (message.fullText) {
+          this.emit({ type: 'progress', id: 'stale', completed: 1, total: 3 });
+          this.emit({ type: 'progress', id: message.id, completed: 4, total: 3 });
+          this.emit({ type: 'progress', id: message.id, completed: 2, total: 3 });
+        }
+        const prediction = classify([1, 2, 0, -1], 'test');
         this.emit({ type: 'result', id: message.id,
-          result: this.mode === 'malformed' ? { category: 'human' } : classify([1, 2, 0, -1], 'test') });
+          result: this.mode === 'malformed' ? { category: 'human' }
+            : message.fullText ? { ...prediction, windowCount: 3 } : prediction });
       }, 5);
     }
   }
@@ -71,6 +78,17 @@ test('inference timeout terminates stalled work and ignores stale worker errors'
   workers[0].onerror?.call(workers[0] as unknown as Worker, new Event('error') as ErrorEvent);
   assert.equal(workers[1].terminated, false);
   assert.equal((await client.detect('retry')).category, 'gpt'); client.dispose();
+});
+test('full-text mode reports only matching progress and recovers after a timeout', async () => {
+  const { client, workers } = setup(['hang-detect', 'ok']);
+  await assert.rejects(client.detect('stalls', true), /Inference timed out/);
+  assert.equal(workers[0].terminated, true);
+  const progress = [];
+  const result = await client.detect('retry', true, value => progress.push(value));
+  assert.deepEqual(progress, [{ completed: 2, total: 3 }]);
+  assert.equal(result.windowCount, 3);
+  assert.equal((await client.detect('default')).windowCount, undefined);
+  client.dispose();
 });
 test('malformed inference response fails closed and terminates its worker', async () => {
   const { client, workers } = setup(['malformed']);

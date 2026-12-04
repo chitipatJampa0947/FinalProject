@@ -6,6 +6,7 @@ export type DetectResult = {
   probs: ClassProbs;
   aiProbability: number;
   artifactId: string;
+  windowCount?: number;
 };
 export type CompletedDetection = DetectResult & { text: string };
 
@@ -18,6 +19,19 @@ export function classify(logits: ArrayLike<number>, artifactId: string): DetectR
   for (let i = 1; i < 4; i++) if (values[i] > values[top]) top = i;
   return { category: CATEGORIES[top], probs: { human: p[0], gpt: p[1], gemini: p[2], other: p[3] },
     aiProbability: 1 - p[0], artifactId };
+}
+
+export function combineWindowResults(windows: readonly DetectResult[]): DetectResult {
+  const first = windows[0];
+  if (!first) throw new Error('No inference windows');
+  if (windows.length === 1) return { ...first, windowCount: 1 };
+  const probs: ClassProbs = { human: 0, gpt: 0, gemini: 0, other: 0 };
+  for (const result of windows) {
+    for (const category of CATEGORIES) probs[category] += result.probs[category];
+  }
+  for (const category of CATEGORIES) probs[category] /= windows.length;
+  const category = CATEGORIES.reduce((top, candidate) => probs[candidate] > probs[top] ? candidate : top);
+  return { category, probs, aiProbability: 1 - probs.human, artifactId: first.artifactId, windowCount: windows.length };
 }
 
 export type TensorMetadata = { name: string; isTensor: boolean; type?: string; shape?: readonly (number | string)[] };

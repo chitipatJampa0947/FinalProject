@@ -45,6 +45,7 @@ function App() {
     isModelReady,
     modelStatus,
     modelProgress,
+    windowProgress,
     result,
     error: inferenceError,
     analyzeText,
@@ -193,12 +194,13 @@ function App() {
               <ModelLoader status={modelStatus} percentage={modelProgress} />
             )}
 
-            {/* Inference-phase indicator: model already loaded, session.run() executing.
-                Indeterminate (no % available) so users on slow CPUs see active work. */}
+            {/* The worker reports progress once per completed window. */}
             {isAnalyzing && isModelReady && (
               <ModelLoader
-                status="กำลังวิเคราะห์ข้อความ... / Analyzing text..."
-                percentage={null}
+                status={windowProgress
+                  ? `วิเคราะห์แล้ว ${windowProgress.completed} จาก ${windowProgress.total} ช่วง / ${windowProgress.completed} of ${windowProgress.total} windows`
+                  : 'กำลังวิเคราะห์ข้อความ... / Analyzing text...'}
+                percentage={windowProgress ? Math.round(100 * windowProgress.completed / windowProgress.total) : null}
                 icon="neurology"
                 showElapsed
               />
@@ -216,6 +218,11 @@ function App() {
                     <div className="flex justify-between items-center mt-8 pt-8">
                       <div className="text-sm font-label tracking-widest uppercase">
                         <span className="text-primary">Analysis complete</span>
+                        {result?.windowCount !== undefined && (
+                          <p role="status" className="mt-2 normal-case tracking-normal">
+                            วิเคราะห์แล้ว {result.windowCount} ช่วง / {result.windowCount} windows analyzed
+                          </p>
+                        )}
                       </div>
                       <button
                         onClick={() => { resetInference(); setInputText(''); }}
@@ -227,12 +234,19 @@ function App() {
                     </div>
                   </>
                 ) : (
-                  <TextInputBox
-                    value={inputText}
-                    onChange={setInputText}
-                    onAnalyze={handleAnalyze}
-                    isAnalyzing={isBusy}
-                  />
+                  <>
+                    <p className="mb-4 text-sm text-on-surface-variant thai-leading">
+                      ระบบแบ่งข้อความยาวเป็นช่วงและวิเคราะห์ครบทุกช่วง ผ่านการทดสอบการทำงานเบื้องต้นแล้ว
+                      และยังไม่ได้ประเมินความแม่นยำของวิธีนี้ทั้งชุด / Full-text inference passed initial functional checks.
+                      Full-dataset accuracy has yet to be evaluated for this method.
+                    </p>
+                    <TextInputBox
+                      value={inputText}
+                      onChange={setInputText}
+                      onAnalyze={handleAnalyze}
+                      isAnalyzing={isBusy}
+                    />
+                  </>
                 )}
               </div>
             </div>
@@ -244,7 +258,7 @@ function App() {
               category={analysisResult?.category ?? 'human'}
               probs={analysisResult?.probs ?? { human: 0, gpt: 0, gemini: 0, other: 0 }}
               aiPercentage={analysisResult?.aiPercentage ?? 0}
-              onReportIncorrect={handleReportClick}
+              onReportIncorrect={config && result ? handleReportClick : undefined}
             />
 
             <div className="bg-secondary-container/20 rounded-2xl p-6 flex items-center gap-4 transition-colors duration-300">

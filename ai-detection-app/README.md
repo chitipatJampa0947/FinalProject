@@ -165,3 +165,9 @@ Canonical feedback requires that exact HTTPS origin in FEEDBACK_ALLOWED_ORIGINS 
 Desktop browser tests do not cover Safari/mobile, offline starts, browser restart persistence or low-memory hardware. First load includes a 106.30 MB model plus tokenizer/runtime downloads, and FP32 reconstruction can use substantial memory. The runtime pin is a development build. Dataset scope, false-AI risk and exploratory code-switching limitations remain as documented in the project README.
 
 The footer still says "indisputable forensic analysis"; this is unsupported marketing, not a scientific guarantee. The former local-encryption/compliance claims and passcode/direct-table feedback design were replaced in the verified security integration. Do not publish raw feedback, environments, authentication profiles, weights or datasets by blanket staging.
+
+## Full-text inference in the repository
+
+The current source uses 398 content tokens per window, a 100-token overlap and a 298-token stride. The worker computes Softmax for each window and averages scores before selecting the class. A short input uses one window. The original Truncation path remains covered by regression tests.
+
+The feedback endpoint accepts the legacy payload and the optional `inference_method: sliding-window-v1` marker. The accompanying migration adds a nullable field. Existing records keep their prior values. This source update is separate from the production V1 deployment and its approved model artifacts.

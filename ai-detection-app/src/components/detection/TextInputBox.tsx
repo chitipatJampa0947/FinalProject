@@ -59,7 +59,7 @@ export const TextInputBox: React.FC<TextInputBoxProps> = ({
           )}
           {isOverOptimal && (
             <span className="text-amber-500 font-medium">
-              💡 ความยาวเกิน 3,000 ตัวอักษร: ระบบจะวิเคราะห์จากช่วงต้นของข้อความเป็นหลัก (398 โทเคนเนื้อหา พร้อม BOS/EOS รวม 400 โทเคน) — Long text detected: Analysis uses up to 398 content tokens plus BOS/EOS (400 tokens total).
+              ข้อความยาวอาจใช้เวลาวิเคราะห์เพิ่มขึ้น / Longer text may take more time to analyze.
             </span>
           )}
           {isOverLimit && (

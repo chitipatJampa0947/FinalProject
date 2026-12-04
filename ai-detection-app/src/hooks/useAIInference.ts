@@ -1,10 +1,12 @@
 ﻿import { useCallback, useRef, useState } from 'react';
 import type { CompletedDetection } from '../inference/contract';
+import type { WindowProgress } from '../inference/client';
 export type { DetectCategory, ClassProbs } from '../inference/contract';
 export type DetectionOutcome = CompletedDetection;
 export interface UseAIInferenceReturn {
   isModelLoading: boolean; isAnalyzing: boolean; isModelReady: boolean;
   modelStatus: string; modelProgress: number | null; result: DetectionOutcome | null;
+  windowProgress: WindowProgress | null;
   error: string | null; preloadModel: () => Promise<void>;
   analyzeText: (text: string) => Promise<void>; reset: () => void;
 }
@@ -20,6 +22,7 @@ export function useAIInference(): UseAIInferenceReturn {
   const [isModelReady, setIsModelReady] = useState(false);
   const [modelStatus, setModelStatus] = useState('');
   const [modelProgress, setModelProgress] = useState<number | null>(null);
+  const [windowProgress, setWindowProgress] = useState<WindowProgress | null>(null);
   const [result, setResult] = useState<DetectionOutcome | null>(null);
   const [error, setError] = useState<string | null>(null);
   const loading = useRef(false), analyzing = useRef(false), generation = useRef(0);
@@ -43,22 +46,24 @@ export function useAIInference(): UseAIInferenceReturn {
     if (analyzing.current) return;
     analyzing.current = true;
     const request = ++generation.current;
-    setIsAnalyzing(true); setResult(null); setError(null);
+    setIsAnalyzing(true); setResult(null); setError(null); setWindowProgress(null);
     try {
       const service = await getInference();
       await service.loadModel(progress);
       setIsModelReady(true);
-      const outcome = await service.detectAI(text);
+      const outcome = await service.detectAI(text, true, value => {
+        if (request === generation.current) setWindowProgress(value);
+      });
       if (request === generation.current) setResult({ ...outcome, text });
     } catch (e) {
       setIsModelReady(false);
       if (request === generation.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
       analyzing.current = false; setIsAnalyzing(false);
-      setModelStatus(''); setModelProgress(null);
+      setModelStatus(''); setModelProgress(null); setWindowProgress(null);
     }
   }, [progress]);
   const reset = useCallback(() => { generation.current++; setResult(null); setError(null); }, []);
-  return { isModelLoading, isAnalyzing, isModelReady, modelStatus, modelProgress, result, error,
+  return { isModelLoading, isAnalyzing, isModelReady, modelStatus, modelProgress, windowProgress, result, error,
     preloadModel, analyzeText, reset };
 }

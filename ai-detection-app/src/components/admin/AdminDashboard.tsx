@@ -13,6 +13,7 @@ interface ReportRow {
   status: ReportStatus;
   created_at: string;
   model_category: 'human' | 'gpt' | 'gemini' | 'other' | null;
+  inference_method: 'sliding-window-v1' | null;
 }
 
 const statusBadge: Record<ReportStatus, string> = {
@@ -62,7 +63,7 @@ export const AdminDashboard: React.FC<{ onExit: () => void }> = ({ onExit }) => 
     await requireAdministrator(supabase);
     const { data, error } = await supabase
       .from('user_reports')
-      .select('id, reported_text, ai_probability, user_expected_label, status, created_at, model_category')
+      .select('id, reported_text, ai_probability, user_expected_label, status, created_at, model_category, inference_method')
       .order('created_at', { ascending: false }).limit(100);
     if (error) {
       throw new Error('Reports could not be loaded. Verify your administrator session.');
@@ -219,6 +220,11 @@ export const AdminDashboard: React.FC<{ onExit: () => void }> = ({ onExit }) => 
                         </span>
                         <span className="text-[10px] font-label uppercase tracking-widest text-outline">
                           Predicted: <strong className="text-on-surface-variant">{predicted}</strong>
+                        </span>
+                        <span className="text-[10px] font-label uppercase tracking-widest text-outline">
+                          Inference: <strong className="text-on-surface-variant">
+                            {r.inference_method === 'sliding-window-v1' ? 'Sliding Window' : 'Legacy / not recorded'}
+                          </strong>
                         </span>
                         <span className="text-[10px] font-label uppercase tracking-widest text-outline">
                           User says: <strong className="text-on-surface-variant">{r.user_expected_label}</strong>

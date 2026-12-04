@@ -51,9 +51,27 @@ class SavedCharsmapNormalizer extends PrecompiledNormalizer {
 }
 
 export const MAX_LENGTH = 400;
+const CONTENT_LENGTH = MAX_LENGTH - 2;
+const WINDOW_OVERLAP = 100;
 export type Encoding400 = { input_ids: number[]; attention_mask: number[] };
 
-export function createTokenizer(definition: object, config: object): (text: string) => Encoding400 {
+function packWindow(content: number[]): Encoding400 {
+  const input_ids = [5, ...content, 6];
+  const attention_mask = new Array<number>(input_ids.length).fill(1);
+  while (input_ids.length < MAX_LENGTH) { input_ids.push(1); attention_mask.push(0); }
+  return { input_ids, attention_mask };
+}
+
+export function packTokenWindows(tokens: number[]): Encoding400[] {
+  const windows: Encoding400[] = [];
+  for (let start = 0; ; start += CONTENT_LENGTH - WINDOW_OVERLAP) {
+    const end = Math.min(start + CONTENT_LENGTH, tokens.length);
+    windows.push(packWindow(tokens.slice(start, end)));
+    if (end === tokens.length) return windows;
+  }
+}
+
+export function createTokenizer(definition: object, config: object) {
   const spec = definition as { normalizer?: ConstructorParameters<typeof SequenceNormalizer>[0] };
   const sequence = spec.normalizer;
   if (sequence?.type !== 'Sequence' ||
@@ -69,11 +87,9 @@ export function createTokenizer(definition: object, config: object): (text: stri
   tokenizer.normalizer = normalizer;
   if (tokenizer.token_to_id('<s>') !== 5 || tokenizer.token_to_id('</s>') !== 6 ||
       tokenizer.token_to_id('<pad>') !== 1) throw new Error('Tokenizer special-token mismatch');
-  return (text: string) => {
-    const content = tokenizer.encode(text, { add_special_tokens: false }).ids;
-    const input_ids = [5, ...content.slice(0, MAX_LENGTH - 2), 6];
-    const attention_mask = new Array<number>(input_ids.length).fill(1);
-    while (input_ids.length < MAX_LENGTH) { input_ids.push(1); attention_mask.push(0); }
-    return { input_ids, attention_mask };
-  };
+  const encode = (text: string) => tokenizer.encode(text, { add_special_tokens: false }).ids;
+  return Object.assign(
+    (text: string) => packWindow(encode(text).slice(0, CONTENT_LENGTH)),
+    { windows: (text: string) => packTokenWindows(encode(text)) },
+  );
 }

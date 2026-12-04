@@ -296,3 +296,11 @@ Backend Auth/RLS, validated CAPTCHA ingestion and atomic server-side rate limits
 Author: **Chitipat Jampa**. Final-year Computer Science project, Faculty of Science and Technology, **Thammasat University**, CS403/SP2. The final report retains institutional signature/date placeholders pending the university process.
 
 Repository: [chitipatJampa0947/FinalProject](https://github.com/chitipatJampa0947/FinalProject). No repository-wide license file is currently supplied; do not infer redistribution rights for news text, model artifacts, templates or third-party materials. Submission should use selective reviewed commits and an explicitly approved push; preserve private research evidence separately.
+
+## Released website and repository source
+
+The production website runs the reviewed V1 build with Truncation as the default and Sliding Window as an experimental option. V1 offers Feedback on Truncation results. The newer source in this repository uses full-text analysis automatically. Publishing source changes does not promote that build.
+
+On the same 3,844-example Thai news test split, W8A32 with Truncation scored 87.3705% Macro F1 and 97.3624% Human Precision. The supplementary Sliding Window evaluation scored 86.2825% and 97.6219%, respectively. The study reused the original test set and did not establish performance on an independent test set or a linguistic code-switching benchmark.
+
+The post-defense report is available on the [docs branch](https://github.com/chitipatJampa0947/FinalProject/tree/docs/Document%20and%20Draft).

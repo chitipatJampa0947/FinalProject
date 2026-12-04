@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadVerifiedAsset, sha256 } from '../src/inference/artifacts.ts';
-import { classify, verifySessionSchema } from '../src/inference/contract.ts';
+import { classify, combineWindowResults, verifySessionSchema } from '../src/inference/contract.ts';
 import { MODEL_MANIFEST, validateManifest } from '../src/inference/manifest.ts';
 import { createFeedbackPayload } from '../src/inference/feedback.ts';
 const bytes = new Uint8Array([1, 2, 3]);
@@ -59,6 +59,7 @@ test('incompatible model/tokenizer/labels/types are rejected', () => {
 test('UI verdict, total AI probability and feedback snapshot use the same prediction', () => {
   const result = { ...classify([0, 2, 1, -1], MODEL_MANIFEST.id), text: 'original analyzed text' };
   assert.equal(result.category, 'gpt');
+  assert.equal(result.aiProbability, 1 - result.probs.human);
   assert.ok(Math.abs(Object.values(result.probs).reduce((a, b) => a + b, 0) - 1) < 1e-10);
   assert.equal(result.aiProbability, 1 - result.probs.human);
   assert.deepEqual(createFeedbackPayload(result, 'Human'), { reported_text: result.text,
@@ -66,4 +67,16 @@ test('UI verdict, total AI probability and feedback snapshot use the same predic
   assert.throws(() => createFeedbackPayload({ ...result, aiProbability: 1 }, 'AI'), /inconsistent/);
   assert.throws(() => classify([NaN, 1, 2, 3], 'test'), /finite/);
   assert.throws(() => classify([1, 2], 'test'), /four/);
+});
+
+test('full-text scores average window probabilities and preserve the one-window result', () => {
+  const start = classify([3, 0, 0, 0], MODEL_MANIFEST.id);
+  const tail = classify([0, 4, 0, 0], MODEL_MANIFEST.id);
+  assert.deepEqual(combineWindowResults([start]), { ...start, windowCount: 1 });
+  const result = combineWindowResults([start, tail]);
+  assert.equal(result.windowCount, 2);
+  assert.equal(result.category, 'gpt');
+  assert.ok(result.probs.gpt > start.probs.gpt);
+  assert.ok(Math.abs(result.probs.gpt - (start.probs.gpt + tail.probs.gpt) / 2) < 1e-12);
+  assert.ok(Math.abs(Object.values(result.probs).reduce((sum, score) => sum + score, 0) - 1) < 1e-12);
 });

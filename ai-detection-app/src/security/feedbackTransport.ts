@@ -2,7 +2,8 @@ import type { CompletedDetection } from '../inference/contract.ts';
 import { createFeedbackPayload } from '../inference/feedback.ts';
 export function secureFeedbackPayload(result: CompletedDetection, expected: 'Human' | 'AI') {
   return { ...createFeedbackPayload(result, expected), model_id: result.artifactId,
-    category: result.category, probabilities: { ...result.probs } };
+    category: result.category, probabilities: { ...result.probs },
+    ...(result.windowCount === undefined ? {} : { inference_method: 'sliding-window-v1' as const }) };
 }
 export async function submitFeedback(config: { url: string; key: string }, payload: unknown, challenge: string,
   transport: typeof fetch = fetch): Promise<void> {

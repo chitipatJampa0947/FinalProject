@@ -6,7 +6,7 @@ interface DetectionResultProps {
   category: Category;
   probs: { human: number; gpt: number; gemini: number; other: number };
   aiPercentage: number; // 0-100, total AI likelihood = (1 - P_human) * 100
-  onReportIncorrect: () => void;
+  onReportIncorrect?: () => void;
 }
 
 interface CategoryMeta {
@@ -17,7 +17,6 @@ interface CategoryMeta {
   gradFrom: string; // gauge gradient start (hex)
   gradTo: string; // gauge gradient end (hex)
   copy: string; // Thai explanation under the gauge
-  centerLabel: string; // small label under the % in the gauge
 }
 
 const CATEGORY_META: Record<Category, CategoryMeta> = {
@@ -29,7 +28,6 @@ const CATEGORY_META: Record<Category, CategoryMeta> = {
     gradFrom: '#10b981',
     gradTo: '#059669',
     copy: 'มีแนวโน้มสูงว่าข้อความนี้ถูกเขียนโดยมนุษย์',
-    centerLabel: 'Human Conf.',
   },
   gpt: {
     labelEn: 'ChatGPT-Generated',
@@ -39,7 +37,6 @@ const CATEGORY_META: Record<Category, CategoryMeta> = {
     gradFrom: '#14b8a6',
     gradTo: '#0d9488',
     copy: 'มีแนวโน้มว่าข้อความนี้ถูกสร้างโดยโมเดลตระกูล ChatGPT (GPT-4o-mini)',
-    centerLabel: 'GPT Conf.',
   },
   gemini: {
     labelEn: 'Gemini-Generated',
@@ -49,7 +46,6 @@ const CATEGORY_META: Record<Category, CategoryMeta> = {
     gradFrom: '#8b5cf6',
     gradTo: '#7c3aed',
     copy: 'มีแนวโน้มว่าข้อความนี้ถูกสร้างโดยโมเดล Gemini (2.5 Flash-Lite)',
-    centerLabel: 'Gemini Conf.',
   },
   other: {
     labelEn: 'Other AI-Generated',
@@ -59,7 +55,6 @@ const CATEGORY_META: Record<Category, CategoryMeta> = {
     gradFrom: '#f59e0b',
     gradTo: '#d97706',
     copy: 'ตรวจพบว่าเป็นข้อความจาก AI แต่ไม่สามารถระบุค่ายได้ชัดเจน อาจมาจาก AI ค่ายอื่น',
-    centerLabel: 'AI Likelihood',
   },
 };
 
@@ -68,6 +63,7 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 export const DetectionResult: React.FC<DetectionResultProps> = ({
   category,
   probs,
+  aiPercentage,
   onReportIncorrect,
 }) => {
   const meta = CATEGORY_META[category];
@@ -79,14 +75,7 @@ export const DetectionResult: React.FC<DetectionResultProps> = ({
 
   // Gauge shows the confidence behind the chosen verdict (the winning class's
   // own probability). 'other' is a real trained class now, so it uses its prob.
-  const confidence =
-    category === 'human'
-      ? human
-      : category === 'gpt'
-      ? gpt
-      : category === 'gemini'
-      ? gemini
-      : other;
+  const confidence = clamp01(probs[category]);
   const pct = Math.round(confidence * 100);
 
   const radius = 72;
@@ -102,9 +91,6 @@ export const DetectionResult: React.FC<DetectionResultProps> = ({
     { key: 'gemini', label: 'Gemini', value: gemini, bar: 'bg-violet-500' },
     { key: 'other', label: 'Other AI / AI อื่นๆ', value: other, bar: 'bg-amber-500' },
   ];
-  // Highlight the single highest-probability class.
-  const topKey = breakdown.reduce((a, b) => (b.value > a.value ? b : a)).key;
-
   return (
     <div className="bg-surface-container-highest rounded-2xl p-10 space-y-8 transition-all duration-500 shadow-sm">
       <div className="flex justify-between items-start">
@@ -112,6 +98,7 @@ export const DetectionResult: React.FC<DetectionResultProps> = ({
           Forensic Result
         </span>
         <div
+          aria-label="Winning Class"
           className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold font-label uppercase ${meta.badge}`}
         >
           <span className="material-symbols-outlined text-sm leading-none">{meta.icon}</span>
@@ -150,11 +137,11 @@ export const DetectionResult: React.FC<DetectionResultProps> = ({
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-5xl font-black text-on-surface tracking-tighter font-headline leading-none">
+            <span aria-label="Winning Class Score" className="text-5xl font-black text-on-surface tracking-tighter font-headline leading-none">
               {pct}%
             </span>
             <span className="text-[10px] font-label uppercase tracking-widest text-outline mt-1">
-              {meta.centerLabel}
+              Winning Class Score
             </span>
           </div>
         </div>
@@ -166,6 +153,9 @@ export const DetectionResult: React.FC<DetectionResultProps> = ({
           <p className="text-sm font-medium text-on-surface-variant thai-leading max-w-[280px] mx-auto">
             {meta.copy}
           </p>
+          <p className="text-sm text-on-surface-variant">
+            Combined AI Score <span aria-label="Combined AI Score" className="font-semibold">{aiPercentage.toFixed(1)}%</span>
+          </p>
         </div>
       </div>
 
@@ -176,7 +166,7 @@ export const DetectionResult: React.FC<DetectionResultProps> = ({
         </div>
         {breakdown.map((b) => {
           const w = Math.round(b.value * 100);
-          const isTop = b.key === topKey;
+          const isTop = b.key === category;
           return (
             <div key={b.key} className="space-y-1">
               <div className="flex justify-between items-center text-xs font-label">
@@ -208,7 +198,7 @@ export const DetectionResult: React.FC<DetectionResultProps> = ({
         })}
       </div>
 
-      <div className="pt-2">
+      {onReportIncorrect && <div className="pt-2">
         <button
           className="w-full py-5 text-tertiary bg-tertiary/5 rounded-xl font-bold text-sm hover:bg-tertiary/10 transition-all flex items-center justify-center gap-3 font-label uppercase"
           onClick={onReportIncorrect}
@@ -216,7 +206,7 @@ export const DetectionResult: React.FC<DetectionResultProps> = ({
           <span className="material-symbols-outlined scale-110">report</span>
           Report Incorrect Result
         </button>
-      </div>
+      </div>}
     </div>
   );
 };
