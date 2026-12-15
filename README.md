@@ -1,10 +1,12 @@
 # AI-Generated Text Detection and Classification System for Thai-English Code-switching
 
-A CS403 final-year Computer Science project at Thammasat University. The system fine-tunes WangchanBERTa to classify Thai text as **Human, GPT, Gemini or Other**, and runs the selected ONNX classifier in a browser Web Worker.
+A CS403 final-year Computer Science project (**68-2_36_pkl-r1**) at Thammasat University. The system fine-tunes WangchanBERTa to classify Thai text as **Human, GPT, Gemini or Other**, and runs the selected ONNX classifier in a browser Web Worker.
 
-The finalized **W8A32** model achieved **87.3705% test Macro F1** and **97.3624% Human Precision** on the project's original 3,844-example test split. The corpus is **Thai-dominant news**. Supplementary Thai/Latin script-mixing analysis is exploratory; the project does **not** establish a fully annotated linguistic Thai-English code-switching benchmark.
+The finalized **W8A32** model with Truncation achieved **87.3705% test Macro F1** and **97.3624% Human Precision** on the project's original 3,844-example test split. The corpus is **Thai-dominant news**. Supplementary Thai/Latin script-mixing analysis is exploratory; the project does **not** establish a fully annotated linguistic Thai-English code-switching benchmark.
 
-**Current production:** [final-project-eta-peach.vercel.app](https://final-project-eta-peach.vercel.app/) runs the security-integrated W8A32 application, deployment `dpl_4buo7fcyQsdPAKenZoGjpdvgZTrt`. Supabase Auth, database administrator authorization/RLS, Turnstile and validated feedback ingestion are enabled. The earlier inference-only Preview is preserved historical evidence, not the current production feature set. See the [application guide](ai-detection-app/README.md) and [administrator guide](ai-detection-app/security/README.md).
+**Current production** [final-project-eta-peach.vercel.app](https://final-project-eta-peach.vercel.app/) serves V1 (`dpl_BosZB9Hq59HLb5ct7GgituPwBVu2`) with the approved W8A32 model. Truncation is the default. Sliding Window is an experimental option with 398 content tokens per window, 100-token overlap, and mean per-class Softmax. Feedback is available for Truncation with consent and Turnstile. The Supabase backend accepts both the V1 payload and the versioned method used by Staged V2.
+
+The supplementary paired evaluation on the same 3,844 examples yielded **86.2825% Macro F1** and **97.6219% Human Precision** for Sliding Window. The results use the original test split. The finalized, signed 64-page submission report ([final_reports/69-1_CS403_68-2_36_pkl-r1.pdf](final_reports/69-1_CS403_68-2_36_pkl-r1.pdf), approved December 17, 2026) retains the original Truncation experiment.
 
 ## 1. Academic context and objectives
 
@@ -14,10 +16,11 @@ These are results for a fixed model and evaluated data distribution, not proof o
 
 ## 2. Features and prediction outputs
 
-- Four-class verdict, four softmax probabilities and combined AI score `1 − P(Human)`.
-- Thai-focused text entry, loading progress, error messages, retry and light/dark themes.
-- Dedicated worker, SHA256-pinned model/tokenizer assets, optional Cache API persistence and serialized inference requests.
-- Production feedback uses explicit consent, Turnstile and a server-only validated gateway. Admin uses Supabase Auth plus a database-protected allowlist/session check. Inference works independently; the frozen inference-only Preview keeps both features disabled.
+- Four-class verdict (`Human Written`, `ChatGPT-Generated`, `Gemini-Generated`, `Other AI-Generated`), four softmax probabilities (`Human / มนุษย์`, `ChatGPT`, `Gemini`, `Other AI / AI อื่นๆ`), and combined AI score `1 − P(Human)`.
+- Bilingual (Thai/English) text entry (`200–10,000` characters), character counter, model loading progress bar, sliding-window progress bar (`วิเคราะห์แล้ว X จาก Y ช่วง / X of Y windows`), error toasts, retry, and **Light / Dark theme toggle** (top-right Sun/Moon button; there is no separate TH/EN language switcher in the UI).
+- Full-text Sliding Window is active by default in this branch (`useAIInference.ts` calls `detectAI(text, true)`): texts up to 398 content tokens run in 1 window (identical to Truncation), and longer texts are split into overlapping 398-token windows (100-token overlap) and averaged.
+- Dedicated Web Worker, SHA256-pinned model/tokenizer assets, optional Cache API persistence, and serialized inference requests.
+- Production feedback uses explicit consent, Cloudflare Turnstile, and a server-only validated Edge gateway (`Report Incorrect Result`). Admin (`#/admin` via footer `Admin Review Queue`) uses Supabase Auth plus a database-protected allowlist/session check. Inference works independently without any `.env` configuration; when backend env vars are omitted or invalid, the Feedback button is hidden and inference stays fully operational.
 
 | ID | Label | Meaning in this dataset |
 |---:|---|---|
@@ -57,7 +60,7 @@ flowchart LR
 
 The service verifies asset lengths/hashes, transfers buffers to the worker and checks worker artifact/runtime identity. The worker checks model configuration and tensor schemas. Requests are serialized; failed sessions are terminated and can be recreated. Caching is optional and cached bytes are verified before use.
 
-The input contract is `input_ids` and `attention_mask`, INT64 `[1,400]`, with BOS=5, EOS=6, PAD=1 and right padding. At most 398 content tokens are retained before BOS/EOS. Output is FP32 `logits` `[1,4]`. The tokenizer is SentencePiece-style **Unigram/Metaspace with the saved normalization mapping**, not an interchangeable NFKC approximation.
+The input contract is `input_ids` and `attention_mask`, INT64 `[1,400]`, with BOS=5, EOS=6, PAD=1 and right padding. Each window holds at most **398 content tokens** before BOS/EOS; for longer inputs, `tokenizer.windows()` splits tokens with a **100-token overlap** (`stride = 298`) and `combineWindowResults()` averages per-class probabilities across windows. Output is FP32 `logits` `[1,4]`. The tokenizer is SentencePiece-style **Unigram/Metaspace with the saved normalization mapping**, not an interchangeable NFKC approximation.
 
 ## 5. Dataset and splitting
 
@@ -112,57 +115,106 @@ The original test split had been inspected during earlier diagnostics. The final
 
 ## 8. Repository structure
 
+Tracked repository structure in `chitipatJampa0947/FinalProject` (excluding git-ignored artifacts and local-only folders):
+
 ```text
-ai-detection-app/        React application, pinned assets, tests and build scripts
-scripts/                 Dataset/training/evaluation scripts; legacy pipeline in legacy/
-supabase/                Registered migration, reviewed Edge Function and guarded SQL checks
-.github/workflows/       Retired keep-alive in this branch; no database access
-Document and Draft/      Historical academic documents; review before redistribution
-data/                    Local-only train/validation/test CSVs
-model_output/            Local-only checkpoint/tokenizer and training outputs
-experiment/              Local research, staging and report evidence; mostly ignored
-README.md                Academic/project overview
-vercel.json              Existing Vite build/output settings
+FinalProject/
+├── final_reports/
+│   ├── 69-1_CS403_68-2_36_pkl-r1.pdf
+│   ├── 69-1_CS403_68-2_36_pkl-r1_abstract_th.txt
+│   └── 69-1_CS403_68-2_36_pkl-r1_abstract_en.txt
+├── ai-detection-app/                React + TypeScript + Vite frontend (authoritative npm project)
+│   ├── model-assets/                Tracked tokenizer.json, tokenizer_config.json, config.json, runtime-hashes.json
+│   ├── public/                      favicon.svg, icons.svg (generated artifacts/ and legacy model/ are git-ignored)
+│   ├── scripts/                     prepare-model.mjs (local asset verification/provisioning)
+│   ├── security/                    README.md (security operations and verification guide)
+│   ├── src/
+│   │   ├── assets/                  bg_bento.png
+│   │   ├── components/              admin/ (AdminGateway, AdminDashboard), common/ (Modal, ModelLoader, Toast, FeedbackChallenge), detection/ (TextInputBox, DetectionResult)
+│   │   ├── hooks/                   useAIInference.ts
+│   │   ├── inference/               artifacts.ts, client.ts, contract.ts, feedback.ts, manifest.ts, model-manifest.json, tokenizer.ts
+│   │   ├── lib/                     supabaseClient.ts
+│   │   ├── security/                adminAuthorization.ts, feedbackTransport.ts
+│   │   ├── services/                inferenceService.ts
+│   │   └── workers/                 inferenceWorker.ts
+│   ├── tests/                       client.test.ts, reliability.test.ts, security.test.ts, tokenizer-parity.test.ts
+│   ├── .gitignore
+│   ├── DESIGN.md
+│   ├── MODEL_UPDATE.md
+│   ├── README.md
+│   ├── eslint.config.js
+│   ├── index.html
+│   ├── package.json                 Authoritative app manifest & npm scripts
+│   ├── package-lock.json
+│   ├── postcss.config.js
+│   ├── tailwind.config.js
+│   ├── tsconfig.app.json / tsconfig.json / tsconfig.node.json
+│   ├── vercel.json
+│   └── vite.config.ts
+├── scripts/                         Python dataset/training/evaluation pipeline & legacy/ archive
+│   ├── build_dataset_v3.py / build_gen_source.py / gen_prompts.py
+│   ├── sanook_scraper.py / thestandard_scraper.py / requirements.txt
+│   ├── generate_gemini.py / generate_openai_realtime.py / generate_openrouter.py
+│   ├── train_model.py / evaluate_model.py / confusion_matrix.py / export_onnx.py / upload_to_hf.py
+│   ├── last_metrics.json            Historical binary baseline metrics (not final 4-class results)
+│   └── legacy/                      Archived earlier pipeline scripts
+├── supabase/                        Edge Function (submit-feedback/), SQL migrations (harden_reports, sliding_window_feedback_method), security tests & config.toml
+├── .github/workflows/               keep-alive.yml (retired in this branch)
+├── .gitignore
+├── package-lock.json                Empty root placeholder only (no root package.json)
+├── vercel.json                      Root Vite config (Vercel project root is ai-detection-app/)
+└── README.md
 ```
 
-The npm project and its authoritative lockfile are inside `ai-detection-app/`. The root has no npm package manifest; do not run app commands from the repository root.
+The npm project (`package.json`) and its authoritative `package-lock.json` are inside `ai-detection-app/`. Do not run `npm` app commands from the repository root.
 
 ## 9. Prerequisites and installation
 
-Use **Node.js 24+**, npm and a reviewed checkout containing the corrected implementation. From the repository root:
+Required software to run the web application locally:
+
+- **Git** (to clone the repository)
+- **Node.js >= 24.0.0** (enforced by `ai-detection-app/package.json` `"engines"` and required for `node --experimental-strip-types` in `npm test`)
+- **npm** (bundled with Node.js)
+- **Modern desktop browser** with WebAssembly (WASM/SIMD), Web Workers, and Web Crypto API (`localhost` or HTTPS)
+- **Python 3** *(optional)* — **not required** for the web application or browser inference; only needed for offline dataset scraping/training scripts in `scripts/` (`scripts/requirements.txt` covers `requests` and `beautifulsoup4` for scrapers only)
+
+From the repository root:
 
 ```powershell
 cd ai-detection-app
 node --version
 npm --version
-npm ci
+npm install
 ```
 
-The model binary is intentionally absent from Git. Obtain the exact approved artifact through an authorized project transfer before running dev/build. No public weight-download URL or complete public research bundle is currently provided. A fresh clone alone is insufficient for the full application and corpus-dependent regression suite.
+*(You may also run `npm ci` to install strictly from the committed `ai-detection-app/package-lock.json`.)*
+
+**Fresh-clone model requirement:** Large binary artifacts (`wo_pc_foldable.onnx`, `106,299,948` bytes, SHA256 `4baa5cb331f6cad7d90492d33c3e9a5bf53a45029ca5a563aaa86f7a46bc84a2`) and validation datasets are excluded from Git (`.gitignore`). On a fresh clone, `npm run dev` / `npm run build` will stop at `scripts/prepare-model.mjs` until you supply the approved `wo_pc_foldable.onnx` artifact locally via `W8A32_MODEL_SOURCE` (see Section 10).
 
 ## 10. Environment configuration
 
-No backend credentials are required for inference. Leave VITE_BACKEND_MODE unset for classification-only local review. Secure Admin/Feedback remains disabled unless all four public settings below are configured. This opt-in behavior does not recreate the historical frozen inference-only build.
+**No `.env` file or backend credentials are required for AI text detection.** Client-side ONNX Runtime Web inference runs completely offline from local static assets once provisioned. Note that there is currently **no `.env.example` template committed** in the repository; `src/lib/supabaseClient.ts` only enables Secure Feedback and Admin (`#/admin`) when all four `VITE_*` variables below are valid. If unset, empty, or set to placeholder strings, `backendConfig()` returns `null` safely — hiding the `Report Incorrect Result` button while keeping detection fully functional without crashing.
 
 | Variable | Scope / purpose |
 |---|---|
-| `W8A32_MODEL_SOURCE` | Node build/preparation process: local path to the approved ONNX file |
-| `VITE_BACKEND_MODE` | `secure-v1` to enable the separately configured secure backend |
-| `VITE_SUPABASE_URL` | Approved project HTTPS API origin; browser-visible |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Public publishable key, or a valid legacy anon JWT; never a service/secret key |
-| `VITE_TURNSTILE_SITE_KEY` | Public key for the real host-restricted Turnstile widget |
-| `VITE_R2_MODEL_URL` | Legacy setting; ignored by the corrected manifest-based inference pipeline |
+| `W8A32_MODEL_SOURCE` | Node build/preparation process (`prepare-model.mjs`): local path to the approved `wo_pc_foldable.onnx` file |
+| `VITE_BACKEND_MODE` | Set to `secure-v1` to enable Supabase Feedback & Admin |
+| `VITE_SUPABASE_URL` | Approved project HTTPS API origin (`https://<project>.supabase.co`, no trailing path/query); browser-visible |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Public key (`sb_publishable_...` or valid `anon` JWT); `sb_secret_` and `service_role` keys are rejected |
+| `VITE_TURNSTILE_SITE_KEY` | Public Cloudflare Turnstile site key for the feedback widget |
+| `VITE_R2_MODEL_URL` | Legacy setting; ignored by the manifest-based inference pipeline |
 
-To provision the approved model, use an actual authorized local path in the shell:
+To provision the approved W8A32 model (required before `npm run dev` / `npm run build` on a fresh clone):
 
 ```powershell
+# PowerShell (inside ai-detection-app/)
 $env:W8A32_MODEL_SOURCE = 'C:\approved-artifacts\wo_pc_foldable.onnx'
 npm run prepare:model
 ```
 
-The path is an example, not a supplied download. Alternatively, `node scripts/prepare-model.mjs 'C:\approved-artifacts\wo_pc_foldable.onnx'` performs the same pinned check. Keep `W8A32_MODEL_SOURCE` set for subsequent dev/build if relying on an explicit source. The default source is the local permanent experiment archive.
+Alternatively, pass the path positionally: `node scripts/prepare-model.mjs 'C:\approved-artifacts\wo_pc_foldable.onnx'`. Once verified under `public/artifacts/thai-en-w8a32-4baa5cb331f6-v1/`, `prepare-model.mjs` verifies its SHA256 and copies missing tokenizer/runtime assets automatically without overwriting existing verified files.
 
-For local secure-backend testing, use an ignored app-local environment file and only public values. Configure the exact local origin/widget hostname separately; these placeholders do not provision a backend:
+For optional local secure-backend testing (Feedback + Admin), create an ignored `ai-detection-app/.env` file with public values only (note that `ai-detection-app/.env` is ignored by root `.gitignore`):
 
 ```dotenv
 VITE_BACKEND_MODE=secure-v1
@@ -171,32 +223,30 @@ VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLIC_PUBLISHABLE_KEY
 VITE_TURNSTILE_SITE_KEY=YOUR_PUBLIC_SITE_KEY
 ```
 
-The legacy VITE_SUPABASE_ANON_KEY variable and browser admin passcode are not read. For inference-only development, leave VITE_BACKEND_MODE unset.
-
-Do not put service-role keys, provider API keys or real admin credentials in `VITE_*`. Vite embeds these values in client bundles. Dataset-generation/Hugging Face credentials belong only in protected research-process configuration, never the frontend. The present ignore rules do not cover every environment-file variant; verify exclusion before creating one.
+Legacy `VITE_SUPABASE_ANON_KEY` and `VITE_ADMIN_PASSCODE` are not read by the current client. Never put service-role keys, provider API keys, or real admin credentials in `VITE_*` (Vite embeds `VITE_*` into browser bundles).
 
 ## 11. Development server
 
-After model provisioning, from `ai-detection-app/`:
+From `ai-detection-app/`:
 
 ```powershell
 npm run dev
 ```
 
-This verifies/provisions assets before starting Vite. Use the local address printed by Vite. HTTPS or a trustworthy localhost context is required for browser cryptography and worker-related APIs. The UI accepts 200–10,000 characters; the model still sees only the 400-token contract.
+This executes `node scripts/prepare-model.mjs && vite` (verifying model/tokenizer/runtime hashes in `public/artifacts/thai-en-w8a32-4baa5cb331f6-v1/` before starting the Vite dev server, typically at `http://localhost:5173`). `localhost` or HTTPS is required for Web Crypto SHA256 verification and Web Workers. The UI accepts `200–10,000` characters (`text > 398` content tokens triggers multi-window Sliding Window averaging).
 
 ## 12. Build and tests
 
+Run from `ai-detection-app/`:
+
 ```powershell
-npm test
-npm run lint
-npm run build
-npm run preview
+npm test           # node --experimental-strip-types --test tests/*.test.ts
+npm run lint       # eslint .
+npm run build      # node scripts/prepare-model.mjs && tsc -b && vite build
+npm run preview    # vite preview (serves dist/ locally)
 ```
 
-The six actual npm scripts are documented in the [application README](ai-detection-app/README.md). `npm test` covers client/reliability behavior and tokenizer parity against **all 3,844 frozen validation examples plus 15 edge cases**. Corpus-dependent tests need local `data/val.csv` and the preserved archive fixtures; they will not all run from a bare clone. They do not perform final-test model selection or retraining.
-
-`npm run build` executes asset preparation, `tsc -b` and Vite, writing `dist/`. It packages the application with secure Admin/Feedback enabled only when all public backend configuration is supplied. `npm run preview` serves that local output; it does not deploy it. Current source checks and build-consistency evidence are kept locally in `experiment/github-documentation-finalization-20261113-v1/`; earlier audits remain historical evidence.
+`npm test` runs 30 tests across `tests/client.test.ts`, `tests/reliability.test.ts`, `tests/security.test.ts`, and `tests/tokenizer-parity.test.ts` (including all **3,844 frozen validation examples plus 15 edge cases** and Sliding Window boundary tests). Because large validation datasets and private parity fixtures are excluded from Git, corpus-dependent checks in `tokenizer-parity.test.ts` require supplying those local data fixtures separately, while `client.test.ts`, `reliability.test.ts`, and `security.test.ts` run directly on a fresh clone.
 
 ## 13. Model hosting and assets
 
@@ -255,27 +305,19 @@ The older inference-only copy disabled feedback/admin and remains a separate bas
 
 Never commit `.env` files, real API keys, private browser profiles, authentication tokens, raw feedback, training checkpoints or unreviewed scraped data. An ignored file can still be tracked from an earlier commit; review history as well as `.gitignore`.
 
-## 16. Reproducibility and local research evidence
+## 16. Academic deliverables and reproducibility
 
-These exact locations exist in the completed local workspace and are **not promised to be present on GitHub**:
+| Deliverable | File | Description |
+|---|---|---|
+| Approved final report | [final_reports/69-1_CS403_68-2_36_pkl-r1.pdf](final_reports/69-1_CS403_68-2_36_pkl-r1.pdf) | Signed final report (64 pages, approved December 17, 2026) |
+| Thai abstract | [final_reports/69-1_CS403_68-2_36_pkl-r1_abstract_th.txt](final_reports/69-1_CS403_68-2_36_pkl-r1_abstract_th.txt) | Thai abstract (UTF-8) |
+| English abstract | [final_reports/69-1_CS403_68-2_36_pkl-r1_abstract_en.txt](final_reports/69-1_CS403_68-2_36_pkl-r1_abstract_en.txt) | English abstract (UTF-8) |
 
-| Evidence | Local path |
-|---|---|
-| Final W8A32 test results | `experiment/research-evaluation-20261108-w8a32-test-v1/FINAL_EVALUATION_REPORT.md` and `final-metrics.json` |
-| Selection/construction/readiness archive | `experiment/archive-20261108-readiness-7c21/` |
-| Approved model | `experiment/archive-20261108-readiness-7c21/historical/quantization/models/wo_pc_foldable.onnx` |
-| Exploratory mixing | `experiment/code-switching-evaluation-20261108-v1/CODE_SWITCHING_EVALUATION_REPORT.md` |
-| Original inference-only hosted checks | `experiment/hosted-staging-validation-20261108-v2/HOSTED_STAGING_VALIDATION_REPORT.md` |
-| Security integration and native concurrency | `experiment/security-integration-20261112-v1/SECURITY_INTEGRATION_REPORT.md` |
-| Accepted production build | `experiment/production-staging-20261113-v1/STAGED_PRODUCTION_ACCEPTANCE_REPORT.md` (pre-promotion checkpoint) |
-| Current production/source synchronization | `experiment/github-documentation-finalization-20261113-v1/FINAL_GITHUB_DOCUMENTATION_REPORT.md` |
-| Final academic report | `experiment/report-final-content-r5-20261109-v1/CS403_Report_68-2_36_pkl-r5.docx` and matching `.pdf` |
-
-The r5 report is 63 pages with separate verification, cleanup and author-checklist records. Do not substitute historical draft reports or binary metrics. Preserved evaluation records include hashes, software settings, inputs, predictions and confusion matrices. Full reproduction requires authorized data/model/fixture access and a separate output directory; do not rerun scripts that overwrite saved evidence. `scripts/requirements.txt` contains scraper requirements only, not the complete training/evaluation environment; the recorded frozen environment accompanies the final evaluation.
+Do not substitute historical draft reports or binary metrics (`scripts/last_metrics.json`). Full dataset/model training reproduction requires supplying local dataset splits and the approved `wo_pc_foldable.onnx` artifact (`W8A32_MODEL_SOURCE`) separately from the Git repository, using a dedicated output directory so preserved evaluation records are not overwritten. `scripts/requirements.txt` contains scraper requirements only, not the complete training/evaluation environment.
 
 ## 17. Generative AI usage disclosure
 
-Generative models produced the labeled AI training examples through the recorded data pipeline. AI assistants also supported programming/debugging, diagnostics, documentation and report preparation. Numerical claims here come from saved experimental evidence, not generated estimates. The author remains responsible for code, provenance, references, diagram accuracy and interpretation; the fuller disclosure is in r5 Appendix ก.
+Generative models produced the labeled AI training examples through the recorded data pipeline. AI assistants also supported programming/debugging, diagnostics, documentation and report preparation. Numerical claims here come from saved experimental evidence, not generated estimates. The author remains responsible for code, provenance, references, diagram accuracy and interpretation; the fuller disclosure is in Appendix ก of the finalized, signed 64-page report ([final_reports/69-1_CS403_68-2_36_pkl-r1.pdf](final_reports/69-1_CS403_68-2_36_pkl-r1.pdf), approved December 17, 2026).
 
 ## 18. Known limitations
 
@@ -293,7 +335,7 @@ Backend Auth/RLS, validated CAPTCHA ingestion and atomic server-side rate limits
 
 ## 20. Academic attribution and submission
 
-Author: **Chitipat Jampa**. Final-year Computer Science project, Faculty of Science and Technology, **Thammasat University**, CS403/SP2. The final report retains institutional signature/date placeholders pending the university process.
+Author: **Chitipat Jampa**. Final-year Computer Science project (**68-2_36_pkl-r1**), Faculty of Science and Technology, **Thammasat University**, CS403/SP2. The finalized 64-page report ([final_reports/69-1_CS403_68-2_36_pkl-r1.pdf](final_reports/69-1_CS403_68-2_36_pkl-r1.pdf)) is signed and approved as of December 17, 2026.
 
 Repository: [chitipatJampa0947/FinalProject](https://github.com/chitipatJampa0947/FinalProject). No repository-wide license file is currently supplied; do not infer redistribution rights for news text, model artifacts, templates or third-party materials. Submission should use selective reviewed commits and an explicitly approved push; preserve private research evidence separately.
 
@@ -303,4 +345,4 @@ The production website runs the reviewed V1 build with Truncation as the default
 
 On the same 3,844-example Thai news test split, W8A32 with Truncation scored 87.3705% Macro F1 and 97.3624% Human Precision. The supplementary Sliding Window evaluation scored 86.2825% and 97.6219%, respectively. The study reused the original test set and did not establish performance on an independent test set or a linguistic code-switching benchmark.
 
-The post-defense report is available on the [docs branch](https://github.com/chitipatJampa0947/FinalProject/tree/docs/Document%20and%20Draft).
+The finalized, signed 64-page report (approved December 17, 2026) is available at [final_reports/69-1_CS403_68-2_36_pkl-r1.pdf](final_reports/69-1_CS403_68-2_36_pkl-r1.pdf).
