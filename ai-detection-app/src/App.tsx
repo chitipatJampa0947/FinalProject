@@ -9,6 +9,7 @@ import { TextInputBox } from './components/detection/TextInputBox';
 import { AdminGateway } from './components/admin/AdminGateway';
 import { FeedbackChallenge } from './components/common/FeedbackChallenge';
 import { useAIInference } from './hooks/useAIInference';
+import type { InferenceMode } from './inference/contract';
 import { backendConfig } from './lib/supabaseClient';
 import { secureFeedbackPayload, submitFeedback } from './security/feedbackTransport';
 
@@ -38,6 +39,7 @@ function App() {
   const config = backendConfig();
   const challengeError = useCallback(() => { setChallenge(''); setVerificationError(true); }, []);
   const [inputText, setInputText] = useState('');
+  const [inferenceMode, setInferenceMode] = useState<InferenceMode>('truncation');
   const submittingRef = useRef(false);
   const {
     isModelLoading,
@@ -97,10 +99,11 @@ function App() {
     if (!inputText.trim() || inputText.length < 200 || inputText.length > 10000) return;
     // analyzeText handles its own errors (exposed via the hook's `error`
     // state, surfaced by the toast effect above) — it never rejects.
-    await analyzeText(inputText);
+    await analyzeText(inputText, inferenceMode);
   };
 
   const handleReportClick = () => {
+    if (!result || result.windowCount !== undefined) return;
     setChallenge(''); setVerificationError(false); setFeedbackConsent(false); setChallengeVersion(value => value + 1);
     setExpectedLabel(null);
     setIsModalOpen(true);
@@ -112,7 +115,8 @@ function App() {
   };
 
   const handleReportSubmit = async () => {
-    if (!expectedLabel || !result || isAnalyzing || isModelLoading || submittingRef.current) return;
+    if (!expectedLabel || !result || result.windowCount !== undefined ||
+        isAnalyzing || isModelLoading || submittingRef.current) return;
 
     if (!config || !challenge || !feedbackConsent) return;
 
@@ -218,6 +222,11 @@ function App() {
                     <div className="flex justify-between items-center mt-8 pt-8">
                       <div className="text-sm font-label tracking-widest uppercase">
                         <span className="text-primary">Analysis complete</span>
+                        <p role="status" className="mt-2 normal-case tracking-normal">
+                          วิธีวิเคราะห์ / Method: {result?.windowCount === undefined
+                            ? 'ตัดให้เหลือส่วนต้น / Truncation (Default)'
+                            : 'หน้าต่างเลื่อน / Sliding Window (Experimental)'}
+                        </p>
                         {result?.windowCount !== undefined && (
                           <p role="status" className="mt-2 normal-case tracking-normal">
                             วิเคราะห์แล้ว {result.windowCount} ช่วง / {result.windowCount} windows analyzed
@@ -234,19 +243,14 @@ function App() {
                     </div>
                   </>
                 ) : (
-                  <>
-                    <p className="mb-4 text-sm text-on-surface-variant thai-leading">
-                      ระบบแบ่งข้อความยาวเป็นช่วงและวิเคราะห์ครบทุกช่วง ผ่านการทดสอบการทำงานเบื้องต้นแล้ว
-                      และยังไม่ได้ประเมินความแม่นยำของวิธีนี้ทั้งชุด / Full-text inference passed initial functional checks.
-                      Full-dataset accuracy has yet to be evaluated for this method.
-                    </p>
-                    <TextInputBox
-                      value={inputText}
-                      onChange={setInputText}
-                      onAnalyze={handleAnalyze}
-                      isAnalyzing={isBusy}
-                    />
-                  </>
+                  <TextInputBox
+                    value={inputText}
+                    onChange={setInputText}
+                    onAnalyze={handleAnalyze}
+                    mode={inferenceMode}
+                    onModeChange={setInferenceMode}
+                    isAnalyzing={isBusy}
+                  />
                 )}
               </div>
             </div>
@@ -258,7 +262,7 @@ function App() {
               category={analysisResult?.category ?? 'human'}
               probs={analysisResult?.probs ?? { human: 0, gpt: 0, gemini: 0, other: 0 }}
               aiPercentage={analysisResult?.aiPercentage ?? 0}
-              onReportIncorrect={config && result ? handleReportClick : undefined}
+              onReportIncorrect={config && result && result.windowCount === undefined ? handleReportClick : undefined}
             />
 
             <div className="bg-secondary-container/20 rounded-2xl p-6 flex items-center gap-4 transition-colors duration-300">

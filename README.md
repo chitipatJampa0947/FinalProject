@@ -2,9 +2,11 @@
 
 A CS403 final-year Computer Science project (**68-2_36_pkl-r1**) at Thammasat University. The system fine-tunes WangchanBERTa to classify Thai text as **Human, GPT, Gemini or Other**, and runs the selected ONNX classifier in a browser Web Worker.
 
+The app UI provides two inference modes: **Truncation (Default)** analyzes the first 398 content tokens, and **Sliding Window (Experimental)** analyzes overlapping 398-token windows with a 100-token overlap and averages the per-class Softmax probabilities. Feedback is available for Truncation results.
+
 The finalized **W8A32** model with Truncation achieved **87.3705% test Macro F1** and **97.3624% Human Precision** on the project's original 3,844-example test split. The corpus is **Thai-dominant news**. Supplementary Thai/Latin script-mixing analysis is exploratory; the project does **not** establish a fully annotated linguistic Thai-English code-switching benchmark.
 
-**Current production** [final-project-eta-peach.vercel.app](https://final-project-eta-peach.vercel.app/) serves V1 (`dpl_BosZB9Hq59HLb5ct7GgituPwBVu2`) with the approved W8A32 model. Truncation is the default. Sliding Window is an experimental option with 398 content tokens per window, 100-token overlap, and mean per-class Softmax. Feedback is available for Truncation with consent and Turnstile. The Supabase backend accepts both the V1 payload and the versioned method used by Staged V2.
+**Current production** [final-project-eta-peach.vercel.app](https://final-project-eta-peach.vercel.app/) serves V1 (`dpl_BosZB9Hq59HLb5ct7GgituPwBVu2`) with the approved W8A32 model. Its selector defaults to Truncation and offers Sliding Window as an experimental option; Feedback is available for Truncation with consent and Turnstile. The Supabase backend accepts both the V1 payload and the versioned method used by Staged V2. Changes to this repository do not update production until a separate release is approved and deployed.
 
 The supplementary paired evaluation on the same 3,844 examples yielded **86.2825% Macro F1** and **97.6219% Human Precision** for Sliding Window. The results use the original test split. The finalized, signed 64-page submission report ([final_reports/69-1_CS403_68-2_36_pkl-r1.pdf](final_reports/69-1_CS403_68-2_36_pkl-r1.pdf), approved December 17, 2026) retains the original Truncation experiment.
 
@@ -18,7 +20,7 @@ These are results for a fixed model and evaluated data distribution, not proof o
 
 - Four-class verdict (`Human Written`, `ChatGPT-Generated`, `Gemini-Generated`, `Other AI-Generated`), four softmax probabilities (`Human / มนุษย์`, `ChatGPT`, `Gemini`, `Other AI / AI อื่นๆ`), and combined AI score `1 − P(Human)`.
 - Bilingual (Thai/English) text entry (`200–10,000` characters), character counter, model loading progress bar, sliding-window progress bar (`วิเคราะห์แล้ว X จาก Y ช่วง / X of Y windows`), error toasts, retry, and **Light / Dark theme toggle** (top-right Sun/Moon button; there is no separate TH/EN language switcher in the UI).
-- Full-text Sliding Window is active by default in this branch (`useAIInference.ts` calls `detectAI(text, true)`): texts up to 398 content tokens run in 1 window (identical to Truncation), and longer texts are split into overlapping 398-token windows (100-token overlap) and averaged.
+- The mode selector defaults to **Truncation**, which analyzes the first 398 content tokens. **Sliding Window (Experimental)** is selectable and analyzes the full text in 398-content-token windows with a 100-token overlap, averaging per-class Softmax probabilities. A one-window Sliding Window result is equivalent to Truncation. Feedback is offered only for Truncation results.
 - Dedicated Web Worker, SHA256-pinned model/tokenizer assets, optional Cache API persistence, and serialized inference requests.
 - Production feedback uses explicit consent, Cloudflare Turnstile, and a server-only validated Edge gateway (`Report Incorrect Result`). Admin (`#/admin` via footer `Admin Review Queue`) uses Supabase Auth plus a database-protected allowlist/session check. Inference works independently without any `.env` configuration; when backend env vars are omitted or invalid, the Feedback button is hidden and inference stays fully operational.
 
@@ -60,7 +62,7 @@ flowchart LR
 
 The service verifies asset lengths/hashes, transfers buffers to the worker and checks worker artifact/runtime identity. The worker checks model configuration and tensor schemas. Requests are serialized; failed sessions are terminated and can be recreated. Caching is optional and cached bytes are verified before use.
 
-The input contract is `input_ids` and `attention_mask`, INT64 `[1,400]`, with BOS=5, EOS=6, PAD=1 and right padding. Each window holds at most **398 content tokens** before BOS/EOS; for longer inputs, `tokenizer.windows()` splits tokens with a **100-token overlap** (`stride = 298`) and `combineWindowResults()` averages per-class probabilities across windows. Output is FP32 `logits` `[1,4]`. The tokenizer is SentencePiece-style **Unigram/Metaspace with the saved normalization mapping**, not an interchangeable NFKC approximation.
+The UI selects between two inference methods. **Truncation (Default)** tokenizes the input and keeps the first **398 content tokens**. **Sliding Window (Experimental)** uses `tokenizer.windows()` to cover the full token sequence with windows of up to **398 content tokens** and **100-token overlap** (`stride = 298`), then `combineWindowResults()` averages per-class Softmax probabilities. Both methods use `input_ids` and `attention_mask`, INT64 `[1,400]`, with BOS=5, EOS=6, PAD=1 and right padding; output is FP32 `logits` `[1,4]`. Feedback is available only for Truncation results. The tokenizer is SentencePiece-style **Unigram/Metaspace with the saved normalization mapping**, not an interchangeable NFKC approximation.
 
 ## 5. Dataset and splitting
 
@@ -233,7 +235,7 @@ From `ai-detection-app/`:
 npm run dev
 ```
 
-This executes `node scripts/prepare-model.mjs && vite` (verifying model/tokenizer/runtime hashes in `public/artifacts/thai-en-w8a32-4baa5cb331f6-v1/` before starting the Vite dev server, typically at `http://localhost:5173`). `localhost` or HTTPS is required for Web Crypto SHA256 verification and Web Workers. The UI accepts `200–10,000` characters (`text > 398` content tokens triggers multi-window Sliding Window averaging).
+This executes `node scripts/prepare-model.mjs && vite` (verifying model/tokenizer/runtime hashes in `public/artifacts/thai-en-w8a32-4baa5cb331f6-v1/` before starting the Vite dev server, typically at `http://localhost:5173`). `localhost` or HTTPS is required for Web Crypto SHA256 verification and Web Workers. The UI accepts `200–10,000` characters. Truncation is selected by default; select Sliding Window to analyze long text across overlapping windows. Feedback is available for Truncation results only.
 
 ## 12. Build and tests
 
@@ -276,7 +278,7 @@ The Vercel project is `final-project`, Root Directory `ai-detection-app`, Produc
 
 As of 13 November 2026, deploy is synchronized to reviewed source at defeed3e8b2c59732a3c6ca8d9fb1edceee7794b. That branch disables automatic Git deployments in both Vercel configuration files and uses a fail-closed app ignored-build command. Releases are manual and staged before any separate promotion approval. See the [pinned deploy release guide](https://github.com/chitipatJampa0947/FinalProject/blob/defeed3e8b2c59732a3c6ca8d9fb1edceee7794b/ai-detection-app/release/README.md). These guards apply to branches containing that configuration; do not infer that an unrelated docs branch has the same guard. The original production wrapper described above is unchanged; the newer manual-source wrapper has different metadata and 99,016,728 bytes but reconstructs the same 18 assets.
 
-GitHub source and deployed artifacts have separate release histories. The `deploy` branch has unrelated history; never merge main into it automatically. Review source on a non-production branch, integrate through the repository review process, provision the approved ignored assets and validate a separate release before an explicitly authorized traffic switch. A non-production Git push may create an ignored/canceled Vercel record; verify current settings rather than assuming every push is inert. This documentation/source synchronization does not deploy a new application.
+GitHub source and deployed artifacts have separate release histories. The `deploy` branch has unrelated history; never merge main into it automatically. Review source on a non-production branch, integrate through the repository review process, provision the approved ignored assets and validate a separate release before an explicitly authorized traffic switch. A non-production Git push may create an ignored/canceled Vercel record; verify current settings rather than assuming every push is inert. This main-branch mode-selector update does not deploy a new application; production remains deployment `dpl_4buo7fcyQsdPAKenZoGjpdvgZTrt` until a separate release is approved and deployed.
 
 ## 15. Privacy and security
 
@@ -341,7 +343,7 @@ Repository: [chitipatJampa0947/FinalProject](https://github.com/chitipatJampa094
 
 ## Released website and repository source
 
-The production website runs the reviewed V1 build with Truncation as the default and Sliding Window as an experimental option. V1 offers Feedback on Truncation results. The newer source in this repository uses full-text analysis automatically. Publishing source changes does not promote that build.
+The production website runs the reviewed V1 build with Truncation as the default and Sliding Window as an experimental option. V1 offers Feedback on Truncation results. The source in this repository now provides the same mode-selection behavior. Publishing source changes does not promote or replace the production deployment; see Section 14 for the current release process and deployment record.
 
 On the same 3,844-example Thai news test split, W8A32 with Truncation scored 87.3705% Macro F1 and 97.3624% Human Precision. The supplementary Sliding Window evaluation scored 86.2825% and 97.6219%, respectively. The study reused the original test set and did not establish performance on an independent test set or a linguistic code-switching benchmark.
 

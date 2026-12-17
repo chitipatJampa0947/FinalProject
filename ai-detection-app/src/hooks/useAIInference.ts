@@ -1,14 +1,14 @@
 ﻿import { useCallback, useRef, useState } from 'react';
-import type { CompletedDetection } from '../inference/contract';
+import type { CompletedDetection, InferenceMode } from '../inference/contract';
 import type { WindowProgress } from '../inference/client';
-export type { DetectCategory, ClassProbs } from '../inference/contract';
+export type { DetectCategory, ClassProbs, InferenceMode } from '../inference/contract';
 export type DetectionOutcome = CompletedDetection;
 export interface UseAIInferenceReturn {
   isModelLoading: boolean; isAnalyzing: boolean; isModelReady: boolean;
   modelStatus: string; modelProgress: number | null; result: DetectionOutcome | null;
   windowProgress: WindowProgress | null;
   error: string | null; preloadModel: () => Promise<void>;
-  analyzeText: (text: string) => Promise<void>; reset: () => void;
+  analyzeText: (text: string, mode: InferenceMode) => Promise<void>; reset: () => void;
 }
 type InferenceModule = typeof import('../services/inferenceService');
 let modulePromise: Promise<InferenceModule> | null = null;
@@ -42,7 +42,7 @@ export function useAIInference(): UseAIInferenceReturn {
       setModelStatus('โหลดโมเดลล้มเหลว / Model load failed — retry Analyze');
     } finally { loading.current = false; setIsModelLoading(false); }
   }, [progress]);
-  const analyzeText = useCallback(async (text: string) => {
+  const analyzeText = useCallback(async (text: string, mode: InferenceMode) => {
     if (analyzing.current) return;
     analyzing.current = true;
     const request = ++generation.current;
@@ -51,7 +51,8 @@ export function useAIInference(): UseAIInferenceReturn {
       const service = await getInference();
       await service.loadModel(progress);
       setIsModelReady(true);
-      const outcome = await service.detectAI(text, true, value => {
+      const fullText = mode === 'sliding-window';
+      const outcome = await service.detectAI(text, fullText, value => {
         if (request === generation.current) setWindowProgress(value);
       });
       if (request === generation.current) setResult({ ...outcome, text });

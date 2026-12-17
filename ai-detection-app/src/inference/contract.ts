@@ -1,5 +1,6 @@
 export const CATEGORIES = ['human', 'gpt', 'gemini', 'other'] as const;
 export type DetectCategory = typeof CATEGORIES[number];
+export type InferenceMode = 'truncation' | 'sliding-window';
 export type ClassProbs = Record<DetectCategory, number>;
 export type DetectResult = {
   category: DetectCategory;

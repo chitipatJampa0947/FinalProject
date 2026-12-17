@@ -1,4 +1,5 @@
 import React from 'react';
+import type { InferenceMode } from '../../inference/contract';
 
 const MIN_CHARS = 200;
 const OPTIMAL_MAX = 3000;
@@ -9,6 +10,8 @@ interface TextInputBoxProps {
   value: string;
   onChange: (value: string) => void;
   onAnalyze: () => void;
+  mode: InferenceMode;
+  onModeChange: (mode: InferenceMode) => void;
   isAnalyzing?: boolean;
   disabled?: boolean;
 }
@@ -17,6 +20,8 @@ export const TextInputBox: React.FC<TextInputBoxProps> = ({
   value,
   onChange,
   onAnalyze,
+  mode,
+  onModeChange,
   isAnalyzing = false,
   disabled = false,
 }) => {
@@ -40,6 +45,44 @@ export const TextInputBox: React.FC<TextInputBoxProps> = ({
 
   return (
     <div className="w-full space-y-3">
+      <fieldset disabled={disabled || isAnalyzing} className="space-y-3">
+        <legend className="mb-2 text-sm font-bold text-on-surface">Analysis method / วิธีวิเคราะห์</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className={`flex cursor-pointer gap-3 rounded-xl p-4 transition-colors ${mode === 'truncation' ? 'bg-primary/10 ring-2 ring-primary' : 'bg-surface-container-high'}`}>
+            <input
+              type="radio"
+              name="inference-mode"
+              value="truncation"
+              checked={mode === 'truncation'}
+              onChange={() => onModeChange('truncation')}
+              className="mt-1 accent-primary"
+            />
+            <span className="space-y-1">
+              <span className="block font-semibold text-on-surface">Truncation (Default) / ตัดให้เหลือส่วนต้น (ค่าเริ่มต้น)</span>
+              <span className="block text-xs text-on-surface-variant thai-leading">
+                วิเคราะห์ 398 โทเคนแรก / Analyzes the first 398 content tokens.
+              </span>
+            </span>
+          </label>
+          <label className={`flex cursor-pointer gap-3 rounded-xl p-4 transition-colors ${mode === 'sliding-window' ? 'bg-primary/10 ring-2 ring-primary' : 'bg-surface-container-high'}`}>
+            <input
+              type="radio"
+              name="inference-mode"
+              value="sliding-window"
+              checked={mode === 'sliding-window'}
+              onChange={() => onModeChange('sliding-window')}
+              className="mt-1 accent-primary"
+            />
+            <span className="space-y-1">
+              <span className="block font-semibold text-on-surface">Sliding Window (Experimental) / หน้าต่างเลื่อน (ทดลอง)</span>
+              <span className="block text-xs text-on-surface-variant thai-leading">
+                แบ่งเป็นช่วงซ้อนทับ 100 โทเคนและเฉลี่ยคะแนน / Overlapping 398-token windows, 100-token overlap, mean class scores.
+              </span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+
       <textarea
         aria-label="Text to analyze"
         className={`w-full min-h-[260px] p-5 rounded-2xl bg-surface-container-low text-on-surface placeholder:text-outline-variant text-lg thai-leading resize-none outline-none focus:ring-4 transition-all ${textareaBorder}`}

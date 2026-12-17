@@ -2,7 +2,9 @@
 
 React/TypeScript frontend for the CS403 four-class WangchanBERTa detector. See the [project README](../README.md) for dataset construction, verified research results and academic limitations.
 
-**Current production:** [final-project-eta-peach.vercel.app](https://final-project-eta-peach.vercel.app/) serves the accepted security-integrated W8A32 build (`dpl_4buo7fcyQsdPAKenZoGjpdvgZTrt`). Admin uses real Supabase Auth and database authorization; Feedback uses consent, real Turnstile and a validated Edge gateway. Backend mode remains opt-in for local builds; missing public configuration disables backend operations while inference stays available. The historical inference-only Preview is a different frozen build. Follow [security/README.md](security/README.md) for operations and remaining test limitations.
+**Inference modes:** The UI selector defaults to **Truncation**, which analyzes the first 398 content tokens. **Sliding Window (Experimental)** is selectable and analyzes the full input in overlapping 398-content-token windows (100-token overlap), averaging per-class Softmax probabilities. Feedback is available for Truncation results only.
+
+**Current production** [final-project-eta-peach.vercel.app](https://final-project-eta-peach.vercel.app/) serves the separately released V1 build (`dpl_BosZB9Hq59HLb5ct7GgituPwBVu2`) with the approved W8A32 model and the same two-mode behavior. Feedback is available for Truncation with consent and Turnstile. The Supabase backend accepts both the V1 payload and the versioned method used by Staged V2. Changes to this source do not deploy to production automatically.
 
 ## Requirements and installation
 
@@ -22,8 +24,6 @@ npm ci
 No Python environment is required for frontend inference. Full research reproduction and corpus-dependent tests require additional local artifacts. Installing `scripts/requirements.txt` does not install the full research environment.
 
 ## Model provisioning
-
-Replacing the classifier is a separate operation from provisioning the existing artifact. See the [model replacement runbook (Thai)](MODEL_UPDATE.md) for SHA256 commands, the files requiring review, backend model-ID compatibility, validation, versioned packaging and the staged Vercel release procedure. No automatic model replacement or production promotion command is provided by `prepare:model`.
 
 The authoritative contract is [src/inference/model-manifest.json](src/inference/model-manifest.json). Required artifact:
 
@@ -85,6 +85,8 @@ Vite prints its local server address. Preview does not build or deploy. Build wr
 | `src/security/` | Server authorization checks and independent feedback transport |
 | `../supabase/functions/submit-feedback/` | Server-only CAPTCHA verification and validated ingestion |
 | `src/components/` | Text entry, verdict/probabilities, loading/modal/toast and admin UI |
+
+`src/components/detection/TextInputBox.tsx` exposes the Truncation / Sliding Window selector. The default Truncation path omits the full-text flag; Sliding Window enables it and reports window progress. Result feedback is available only when the result came from Truncation.
 
 The model runs entirely in the dedicated worker. Model/tokenizer/config buffers are verified and transferred from the main thread; the worker verifies them again. No Hugging Face tokenizer download or legacy R2 model request selects the current artifact.
 
@@ -154,7 +156,20 @@ The full suite checks 3,844 validation inputs and 15 recorded edge cases. Those 
 
 Production uses the reviewed 23-file compressed wrapper to reconstruct 18 verified static assets; its source and output inventories remain local reproducibility evidence. The approved production deployment was staged with --prod --skip-domain, passed asset/browser/Admin/Feedback checks, and was later promoted by the owner. A normal build does not necessarily reproduce the older 16-file inference-only build or production's exact environment/headers automatically.
 
-The synchronized deploy source at defeed3e8b2c59732a3c6ca8d9fb1edceee7794b disables automatic Git deployments at the repository and app roots, with an additional exit-0 Git ignored-build safeguard. Manual release preparation verifies the approved local model/public configuration and all 18 outputs before generating a root-compatible frozen wrapper. The project-level ignore rule below remains unchanged; it is not the effective deployment policy for the guarded deploy commit. See the [pinned manual release guide](https://github.com/chitipatJampa0947/FinalProject/blob/defeed3e8b2c59732a3c6ca8d9fb1edceee7794b/ai-detection-app/release/README.md).
+Open [the manual release script](scripts/manual-release.mjs) or run `node scripts/manual-release.mjs --help` from `ai-detection-app/`. This local entry point runs the [reviewed release builder](../experiment/deploy-branch-synchronization-20261113-v1/candidate-deploy-manual/ai-detection-app/scripts/manual-release.mjs) in the existing private release worktree, which supplies the production hash locks and reviewed Vercel configuration. It prepares the package for the approved W8A32 build inside that worktree's `.release/<name>/upload-parent/`. See [the release contract](../experiment/deploy-branch-synchronization-20261113-v1/candidate-deploy-manual/ai-detection-app/release/README.md) for the pinned toolchain and required local inputs.
+
+### Local release file locations
+
+| Stage | Files to open | Purpose |
+| --- | --- | --- |
+| Prepare the model | [prepare-model.mjs](scripts/prepare-model.mjs), [approved ONNX](../models/final/wo_pc_foldable.onnx), [model manifest](src/inference/model-manifest.json), [tokenizer and runtime hashes](model-assets/) | Verify and provision the versioned browser assets. |
+| Prepare the package | [Local frozen payload copy](../release/deployment/local-v1/preview-package-v3/ai-detection-app/), [18-file output lock](../release/deployment/local-v1/production-assets.json), [compressed payload lock](../release/deployment/local-v1/preview-package-v3/ai-detection-app/release.json) | Supply the frozen application directory as `--payload-source`. The builder checks both locks before releasing an upload directory. |
+| Validate public configuration | [Required inputs](../experiment/deploy-branch-synchronization-20261113-v1/candidate-deploy-manual/ai-detection-app/release/README.md#reviewed-inputs), [public-value hashes](../release/deployment/local-v1/public-config-hashes.json) | Supply the four reviewed public Vite values in a separate local file via `--public-config`. Keep credentials out of this file and the upload. |
+| Reconstruct the hosted build | [Unpack script](../release/deployment/local-v1/preview-package-v3/ai-detection-app/unpack-staging.mjs), [reviewed Vercel source configuration](../release/deployment/local-v1/reviewed-source-vercel.json) | The builder carries the unpacker and reviewed headers into the upload package. Vercel runs the unpacker to reconstruct `dist/`. |
+| Run the reviewed toolchain | [Node 24.22.1 with npm](../experiment/cross-browser-validation-20261108-v1/tools/node-v24.22.1-win-x64/), [Vercel CLI 65.12.1 entry point](../experiment/hosted-staging-validation-20261108-v1/npm-cache/_npx/29d463b7a51d914c/node_modules/vercel/dist/vc.js) | Node and npm prepare the package locally. The Vercel CLI is used separately for an approved upload. |
+| Locate the output | [Verified rehearsal receipt](../experiment/deploy-branch-synchronization-20261113-v1/candidate-deploy-manual/ai-detection-app/.release/verified-v3/verification.json), [rehearsal upload parent](../experiment/deploy-branch-synchronization-20261113-v1/candidate-deploy-manual/ai-detection-app/.release/verified-v3/upload-parent/) | Find an example of the generated inventory and folder layout. The receipt records local verification only. |
+
+See [the local deployment folder](../release/deployment/local-v1/README.md) for the copies and verification receipt. For a different model, start with the [model-update guide](MODEL_UPDATE.md#1-quick-guide).
 
 The Vercel Root Directory is ai-detection-app and Production Branch is deploy. The current ignore rule builds production only; non-production Git pushes can still create ignored/canceled deployment records. Do not push deploy, change project settings or promote a deployment without release authorization. The independent deploy branch must not be merged with main automatically. Previous production dpl_GnJvRAogUL4XoUjewLy7A4GNZBWU remains retained; its legacy anonymous backend will still be denied by the hardened database.
 
@@ -165,9 +180,3 @@ Canonical feedback requires that exact HTTPS origin in FEEDBACK_ALLOWED_ORIGINS 
 Desktop browser tests do not cover Safari/mobile, offline starts, browser restart persistence or low-memory hardware. First load includes a 106.30 MB model plus tokenizer/runtime downloads, and FP32 reconstruction can use substantial memory. The runtime pin is a development build. Dataset scope, false-AI risk and exploratory code-switching limitations remain as documented in the project README.
 
 The footer still says "indisputable forensic analysis"; this is unsupported marketing, not a scientific guarantee. The former local-encryption/compliance claims and passcode/direct-table feedback design were replaced in the verified security integration. Do not publish raw feedback, environments, authentication profiles, weights or datasets by blanket staging.
-
-## Full-text inference in the repository
-
-The current source uses 398 content tokens per window, a 100-token overlap and a 298-token stride. The worker computes Softmax for each window and averages scores before selecting the class. A short input uses one window. The original Truncation path remains covered by regression tests.
-
-The feedback endpoint accepts the legacy payload and the optional `inference_method: sliding-window-v1` marker. The accompanying migration adds a nullable field. Existing records keep their prior values. This source update is separate from the production V1 deployment and its approved model artifacts.
