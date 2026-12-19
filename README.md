@@ -6,7 +6,7 @@ The app UI provides two inference modes: **Truncation (Default)** analyzes the f
 
 The finalized **W8A32** model with Truncation achieved **87.3705% test Macro F1** and **97.3624% Human Precision** on the project's original 3,844-example test split. The corpus is **Thai-dominant news**. Supplementary Thai/Latin script-mixing analysis is exploratory; the project does **not** establish a fully annotated linguistic Thai-English code-switching benchmark.
 
-**Current production** [final-project-eta-peach.vercel.app](https://final-project-eta-peach.vercel.app/) serves V1 (`dpl_BosZB9Hq59HLb5ct7GgituPwBVu2`) with the approved W8A32 model. Its selector defaults to Truncation and offers Sliding Window as an experimental option; Feedback is available for Truncation with consent and Turnstile. The Supabase backend accepts both the V1 payload and the versioned method used by Staged V2. Changes to this repository do not update production until a separate release is approved and deployed.
+**Current production** [final-project-eta-peach.vercel.app](https://final-project-eta-peach.vercel.app/) serves the latest production build (`dpl_52xXipDSzDRdYJ3VjgTspqHKPB3h`) with the approved W8A32 model. **Truncation (Default)** analyzes the first 398 content tokens. **Sliding Window (Experimental)** analyzes the full text using 398-token windows, 100-token overlap, and mean per-class Softmax. Feedback is available for Truncation results after consent and Cloudflare Turnstile verification. Changes to this repository do not update production until a separate release is approved and deployed.
 
 The supplementary paired evaluation on the same 3,844 examples yielded **86.2825% Macro F1** and **97.6219% Human Precision** for Sliding Window. The results use the original test split. The finalized, signed 64-page submission report ([final_reports/69-1_CS403_68-2_36_pkl-r1.pdf](final_reports/69-1_CS403_68-2_36_pkl-r1.pdf), approved December 17, 2026) retains the original Truncation experiment.
 
@@ -117,14 +117,15 @@ The original test split had been inspected during earlier diagnostics. The final
 
 ## 8. Repository structure
 
-Tracked repository structure in `chitipatJampa0947/FinalProject` (excluding git-ignored artifacts and local-only folders):
+Main directories and files visible in this working tree (generated/ignored artifacts are omitted):
 
 ```text
-FinalProject/
+CS403-final-submission/
 ├── final_reports/
 │   ├── 69-1_CS403_68-2_36_pkl-r1.pdf
 │   ├── 69-1_CS403_68-2_36_pkl-r1_abstract_th.txt
 │   └── 69-1_CS403_68-2_36_pkl-r1_abstract_en.txt
+├── demo/                            MISSING: add the required link file after a Drive URL is provided
 ├── ai-detection-app/                React + TypeScript + Vite frontend (authoritative npm project)
 │   ├── model-assets/                Tracked tokenizer.json, tokenizer_config.json, config.json, runtime-hashes.json
 │   ├── public/                      favicon.svg, icons.svg (generated artifacts/ and legacy model/ are git-ignored)
@@ -168,28 +169,30 @@ FinalProject/
 └── README.md
 ```
 
-The npm project (`package.json`) and its authoritative `package-lock.json` are inside `ai-detection-app/`. Do not run `npm` app commands from the repository root.
+The required PDF and both abstracts are present in `final_reports/`. The `demo/` directory and required demo-link file are not present in this working tree; the tree marks this explicitly rather than claiming the deliverable exists. The npm project and authoritative lockfile are inside `ai-detection-app/`; run application commands from that directory.
 
 ## 9. Prerequisites and installation
 
 Required software to run the web application locally:
 
 - **Git** (to clone the repository)
-- **Node.js >= 24.0.0** (enforced by `ai-detection-app/package.json` `"engines"` and required for `node --experimental-strip-types` in `npm test`)
-- **npm** (bundled with Node.js)
+- **Node.js >= 24.0.0** (the `engines` requirement in `ai-detection-app/package.json`; also required by the configured Node test runner)
+- **npm** (bundled with Node.js; use the version shipped with the installed Node.js)
 - **Modern desktop browser** with WebAssembly (WASM/SIMD), Web Workers, and Web Crypto API (`localhost` or HTTPS)
 - **Python 3** *(optional)* — **not required** for the web application or browser inference; only needed for offline dataset scraping/training scripts in `scripts/` (`scripts/requirements.txt` covers `requests` and `beautifulsoup4` for scrapers only)
 
-From the repository root:
+Clone the group's CS403 submission repository, then install the locked application dependencies:
 
 ```powershell
+git clone https://github.com/ComSciThammasatU-CSAR/2569-1-cs403-final-submission-68-2_36_pkl-r1.git
+cd 2569-1-cs403-final-submission-68-2_36_pkl-r1
 cd ai-detection-app
 node --version
 npm --version
 npm install
 ```
 
-*(You may also run `npm ci` to install strictly from the committed `ai-detection-app/package-lock.json`.)*
+For a clean, lockfile-exact installation, `npm ci` may be used instead of `npm install`.
 
 **Fresh-clone model requirement:** Large binary artifacts (`wo_pc_foldable.onnx`, `106,299,948` bytes, SHA256 `4baa5cb331f6cad7d90492d33c3e9a5bf53a45029ca5a563aaa86f7a46bc84a2`) and validation datasets are excluded from Git (`.gitignore`). On a fresh clone, `npm run dev` / `npm run build` will stop at `scripts/prepare-model.mjs` until you supply the approved `wo_pc_foldable.onnx` artifact locally via `W8A32_MODEL_SOURCE` (see Section 10).
 
@@ -201,7 +204,7 @@ npm install
 |---|---|
 | `W8A32_MODEL_SOURCE` | Node build/preparation process (`prepare-model.mjs`): local path to the approved `wo_pc_foldable.onnx` file |
 | `VITE_BACKEND_MODE` | Set to `secure-v1` to enable Supabase Feedback & Admin |
-| `VITE_SUPABASE_URL` | Approved project HTTPS API origin (`https://<project>.supabase.co`, no trailing path/query); browser-visible |
+| `VITE_SUPABASE_URL` | Supabase HTTPS API origin (`https://<project-ref>.supabase.co`, no trailing path/query); browser-visible |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Public key (`sb_publishable_...` or valid `anon` JWT); `sb_secret_` and `service_role` keys are rejected |
 | `VITE_TURNSTILE_SITE_KEY` | Public Cloudflare Turnstile site key for the feedback widget |
 | `VITE_R2_MODEL_URL` | Legacy setting; ignored by the manifest-based inference pipeline |
@@ -225,7 +228,7 @@ VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLIC_PUBLISHABLE_KEY
 VITE_TURNSTILE_SITE_KEY=YOUR_PUBLIC_SITE_KEY
 ```
 
-Legacy `VITE_SUPABASE_ANON_KEY` and `VITE_ADMIN_PASSCODE` are not read by the current client. Never put service-role keys, provider API keys, or real admin credentials in `VITE_*` (Vite embeds `VITE_*` into browser bundles).
+Replace placeholders only with public values supplied for the authorized local environment. Do not commit `.env`. Never put a Supabase `sb_secret_` / `service_role` key, Cloudflare Turnstile secret, provider API key, password or access token in a `VITE_*` variable; Vite embeds those variables in browser code. Legacy `VITE_SUPABASE_ANON_KEY` and `VITE_ADMIN_PASSCODE` are not read by the current client.
 
 ## 11. Development server
 
@@ -236,6 +239,16 @@ npm run dev
 ```
 
 This executes `node scripts/prepare-model.mjs && vite` (verifying model/tokenizer/runtime hashes in `public/artifacts/thai-en-w8a32-4baa5cb331f6-v1/` before starting the Vite dev server, typically at `http://localhost:5173`). `localhost` or HTTPS is required for Web Crypto SHA256 verification and Web Workers. The UI accepts `200–10,000` characters. Truncation is selected by default; select Sliding Window to analyze long text across overlapping windows. Feedback is available for Truncation results only.
+
+### คู่มือใช้งานโดยย่อ (ภาษาไทย)
+
+1. ติดตั้ง Git, Node.js 24 ขึ้นไป และเบราว์เซอร์รุ่นปัจจุบัน จากนั้น clone repository ตามคำสั่งข้างต้น
+2. เข้า `ai-detection-app/` แล้วติดตั้ง dependencies ด้วย `npm ci`
+3. ใน clone ใหม่ ต้องได้รับไฟล์โมเดล `wo_pc_foldable.onnx` จากแหล่งที่ได้รับอนุญาตก่อน ตั้งค่า `W8A32_MODEL_SOURCE` เป็น path ของไฟล์ แล้วรัน `npm run prepare:model` ตามตัวอย่างในหัวข้อ Environment configuration
+4. ถ้าต้องการทดสอบ Feedback ในเครื่อง ให้สร้าง `ai-detection-app/.env` และกำหนดเฉพาะค่าฝั่ง public ที่ได้รับอนุญาตตามตาราง Environment configuration; ไม่ต้องตั้งค่าเหล่านี้เพื่อใช้ระบบวิเคราะห์ และห้ามใส่ secret
+5. รัน `npm run dev` แล้วเปิด URL ที่ Vite แสดง (ปกติ `http://localhost:5173`)
+6. ที่ [Production URL](https://final-project-eta-peach.vercel.app/) วางข้อความยาว 200–10,000 ตัวอักษรแล้วกด Analyze. **Truncation (Default)** วิเคราะห์ 398 content tokens แรก; เลือก **Sliding Window (Experimental)** เพื่อวิเคราะห์ข้อความยาวทั้งหมดด้วยหน้าต่าง 398 tokens ที่ซ้อนทับกัน 100 tokens และเฉลี่ย Softmax. ปุ่ม Report Incorrect Result ใช้กับผล Truncation โดยต้องให้ความยินยอม (consent) และผ่าน Cloudflare Turnstile
+7. ส่งรายงานฉบับสุดท้ายและบทคัดย่อจาก `final_reports/`. ลิงก์วิดีโอสาธิตต้องอยู่ใน `demo/69-1_CS403_68-2_36_pkl-r1_demo_link.txt`
 
 ## 12. Build and tests
 
@@ -264,7 +277,7 @@ They include the model, tokenizer, tokenizer/model configuration, manifest and m
 
 ## 14. Deployment overview
 
-Canonical production: **https://final-project-eta-peach.vercel.app/**. Deployment `dpl_4buo7fcyQsdPAKenZoGjpdvgZTrt` was staged with `--prod --skip-domain`, accepted before promotion, and subsequently promoted by the owner. All three production aliases point to it:
+Canonical production: **https://final-project-eta-peach.vercel.app/**. Deployment `dpl_52xXipDSzDRdYJ3VjgTspqHKPB3h` was staged with `--prod --skip-domain`, accepted before promotion, and subsequently promoted by the owner. All three production aliases point to it:
 
 - `final-project-eta-peach.vercel.app` (canonical public entry point).
 - `final-project-chitipat92547-7679s-projects.vercel.app`.
@@ -278,7 +291,7 @@ The Vercel project is `final-project`, Root Directory `ai-detection-app`, Produc
 
 As of 13 November 2026, deploy is synchronized to reviewed source at defeed3e8b2c59732a3c6ca8d9fb1edceee7794b. That branch disables automatic Git deployments in both Vercel configuration files and uses a fail-closed app ignored-build command. Releases are manual and staged before any separate promotion approval. See the [pinned deploy release guide](https://github.com/chitipatJampa0947/FinalProject/blob/defeed3e8b2c59732a3c6ca8d9fb1edceee7794b/ai-detection-app/release/README.md). These guards apply to branches containing that configuration; do not infer that an unrelated docs branch has the same guard. The original production wrapper described above is unchanged; the newer manual-source wrapper has different metadata and 99,016,728 bytes but reconstructs the same 18 assets.
 
-GitHub source and deployed artifacts have separate release histories. The `deploy` branch has unrelated history; never merge main into it automatically. Review source on a non-production branch, integrate through the repository review process, provision the approved ignored assets and validate a separate release before an explicitly authorized traffic switch. A non-production Git push may create an ignored/canceled Vercel record; verify current settings rather than assuming every push is inert. This main-branch mode-selector update does not deploy a new application; production remains deployment `dpl_4buo7fcyQsdPAKenZoGjpdvgZTrt` until a separate release is approved and deployed.
+GitHub source and deployed artifacts have separate release histories. The `deploy` branch has unrelated history; never merge main into it automatically. Review source on a non-production branch, integrate through the repository review process, provision the approved ignored assets and validate a separate release before an explicitly authorized traffic switch. A non-production Git push may create an ignored/canceled Vercel record; verify current settings rather than assuming every push is inert. This main-branch mode-selector update does not deploy a new application; production remains deployment `dpl_52xXipDSzDRdYJ3VjgTspqHKPB3h` until a separate release is approved and deployed.
 
 ## 15. Privacy and security
 
@@ -314,6 +327,7 @@ Never commit `.env` files, real API keys, private browser profiles, authenticati
 | Approved final report | [final_reports/69-1_CS403_68-2_36_pkl-r1.pdf](final_reports/69-1_CS403_68-2_36_pkl-r1.pdf) | Signed final report (64 pages, approved December 17, 2026) |
 | Thai abstract | [final_reports/69-1_CS403_68-2_36_pkl-r1_abstract_th.txt](final_reports/69-1_CS403_68-2_36_pkl-r1_abstract_th.txt) | Thai abstract (UTF-8) |
 | English abstract | [final_reports/69-1_CS403_68-2_36_pkl-r1_abstract_en.txt](final_reports/69-1_CS403_68-2_36_pkl-r1_abstract_en.txt) | English abstract (UTF-8) |
+| Demo video link | `demo/69-1_CS403_68-2_36_pkl-r1_demo_link.txt` | Missing from this working tree; add after the owner supplies the viewable Google Drive link |
 
 Do not substitute historical draft reports or binary metrics (`scripts/last_metrics.json`). Full dataset/model training reproduction requires supplying local dataset splits and the approved `wo_pc_foldable.onnx` artifact (`W8A32_MODEL_SOURCE`) separately from the Git repository, using a dedicated output directory so preserved evaluation records are not overwritten. `scripts/requirements.txt` contains scraper requirements only, not the complete training/evaluation environment.
 
@@ -339,11 +353,11 @@ Backend Auth/RLS, validated CAPTCHA ingestion and atomic server-side rate limits
 
 Author: **Chitipat Jampa**. Final-year Computer Science project (**68-2_36_pkl-r1**), Faculty of Science and Technology, **Thammasat University**, CS403/SP2. The finalized 64-page report ([final_reports/69-1_CS403_68-2_36_pkl-r1.pdf](final_reports/69-1_CS403_68-2_36_pkl-r1.pdf)) is signed and approved as of December 17, 2026.
 
-Repository: [chitipatJampa0947/FinalProject](https://github.com/chitipatJampa0947/FinalProject). No repository-wide license file is currently supplied; do not infer redistribution rights for news text, model artifacts, templates or third-party materials. Submission should use selective reviewed commits and an explicitly approved push; preserve private research evidence separately.
+Submission repository: [ComSciThammasatU-CSAR/2569-1-cs403-final-submission-68-2_36_pkl-r1](https://github.com/ComSciThammasatU-CSAR/2569-1-cs403-final-submission-68-2_36_pkl-r1). Upstream project source: [chitipatJampa0947/FinalProject](https://github.com/chitipatJampa0947/FinalProject). No repository-wide license file is currently supplied; do not infer redistribution rights for news text, model artifacts, templates or third-party materials. Submission should use selective reviewed commits and an explicitly approved push; preserve private research evidence separately.
 
 ## Released website and repository source
 
-The production website runs the reviewed V1 build with Truncation as the default and Sliding Window as an experimental option. V1 offers Feedback on Truncation results. The source in this repository now provides the same mode-selection behavior. Publishing source changes does not promote or replace the production deployment; see Section 14 for the current release process and deployment record.
+The production website uses the latest production build with Truncation as the default and Sliding Window as an experimental option. Feedback is available for Truncation results. Publishing source changes does not promote or replace the production deployment; see Section 14 for the current release process and deployment record.
 
 On the same 3,844-example Thai news test split, W8A32 with Truncation scored 87.3705% Macro F1 and 97.3624% Human Precision. The supplementary Sliding Window evaluation scored 86.2825% and 97.6219%, respectively. The study reused the original test set and did not establish performance on an independent test set or a linguistic code-switching benchmark.
 
