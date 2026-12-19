@@ -238,6 +238,13 @@ From `ai-detection-app/`:
 npm run dev
 ```
 
+If `npm run dev` encounters a Vite error loading `ort-wasm-simd-threaded.jsep.mjs` from `/public`, use the production preview build instead:
+
+```bash
+npm run build
+npm run preview
+```
+
 This executes `node scripts/prepare-model.mjs && vite` (verifying model/tokenizer/runtime hashes in `public/artifacts/thai-en-w8a32-4baa5cb331f6-v1/` before starting the Vite dev server, typically at `http://localhost:5173`). `localhost` or HTTPS is required for Web Crypto SHA256 verification and Web Workers. The UI accepts `200–10,000` characters. Truncation is selected by default; select Sliding Window to analyze long text across overlapping windows. Feedback is available for Truncation results only.
 
 ### คู่มือใช้งานโดยย่อ (ภาษาไทย)
